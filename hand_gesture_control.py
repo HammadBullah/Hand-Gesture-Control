@@ -3,6 +3,7 @@ import mediapipe as mp
 import pyautogui
 import numpy as np
 import math
+import time
 import screen_brightness_control as sbc
 from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
 from comtypes import CLSCTX_ALL
@@ -68,6 +69,12 @@ def adjust_volume(volume, up):
 # Initialize the audio interface
 audio_interface = get_audio_interface()
 
+# Throttle adjustments to avoid rapid oscillation
+VOLUME_ADJUST_INTERVAL = 0.2
+BRIGHTNESS_ADJUST_INTERVAL = 0.5
+last_volume_adjust_time = 0.0
+last_brightness_adjust_time = 0.0
+
 # Capture video from webcam
 cap = cv2.VideoCapture(0)
 
@@ -97,20 +104,27 @@ while cap.isOpened():
             distance = calculate_distance(thumb_tip, index_finger_tip)
             
             # Adjust the volume based on the distance between thumb and index finger
-            if distance > 0.1:  # Adjust this threshold based on your needs
-                adjust_volume(audio_interface, True)
-            elif distance < 0.05:  # Adjust this threshold based on your needs
-                adjust_volume(audio_interface, False)
+            now = time.time()
+            if now - last_volume_adjust_time >= VOLUME_ADJUST_INTERVAL:
+                if distance > 0.1:  # Adjust this threshold based on your needs
+                    adjust_volume(audio_interface, True)
+                    last_volume_adjust_time = now
+                elif distance < 0.05:  # Adjust this threshold based on your needs
+                    adjust_volume(audio_interface, False)
+                    last_volume_adjust_time = now
             
             # Check for the fist open/close gesture and adjust brightness accordingly
-            if is_fist_open(hand_landmarks.landmark):
-                adjust_brightness(True)
-            else:
-                adjust_brightness(False)
+            if now - last_brightness_adjust_time >= BRIGHTNESS_ADJUST_INTERVAL:
+                if is_fist_open(hand_landmarks.landmark):
+                    adjust_brightness(True)
+                else:
+                    adjust_brightness(False)
+                last_brightness_adjust_time = now
             
             # Check if the thumb is closed to adjust volume
-            if is_thumb_closed(hand_landmarks.landmark):
+            if is_thumb_closed(hand_landmarks.landmark) and now - last_volume_adjust_time >= VOLUME_ADJUST_INTERVAL:
                 adjust_volume(audio_interface, False)
+                last_volume_adjust_time = now
     
     cv2.imshow('Hand Tracking', frame)
     
